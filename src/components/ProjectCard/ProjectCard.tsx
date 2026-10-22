@@ -20,7 +20,7 @@ function ProjectCard({
 
   return (
     <article
-      className="group flex min-w-0 flex-col gap-5 rounded-lg border border-line/10 bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:bg-card-hover"
+      className="spotlight group flex min-w-0 flex-col gap-5 rounded-lg border border-line/10 bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:bg-card-hover"
     >
       {image && (
         <div className="relative aspect-video overflow-hidden rounded-lg border border-line/10 bg-image">

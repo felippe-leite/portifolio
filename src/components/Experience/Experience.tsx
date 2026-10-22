@@ -15,7 +15,7 @@ function Experience() {
         {experiences.map((experience) => (
           <article
             key={`${experience.company}-${experience.role}`}
-            className="rounded-lg border border-line/10 bg-card p-6"
+            className="spotlight rounded-lg border border-line/10 bg-card p-6 transition-colors duration-300 hover:border-accent/30"
           >
             <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
               <div>

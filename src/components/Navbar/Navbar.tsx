@@ -1,5 +1,5 @@
 import { useLanguage } from "../../i18n/useLanguage";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import { FiMoon, FiSun } from "react-icons/fi";
 import { certificates } from "../../data/certificates";
@@ -11,6 +11,8 @@ function Navbar() {
   const [theme, setTheme] = useState(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
+
+  const [activeSection, setActiveSection] = useState("");
 
   function toggleTheme() {
     const nextTheme = theme === "dark" ? "light" : "dark";
@@ -52,6 +54,30 @@ function Navbar() {
     { label: "Contato", href: "#contact" },
   ];
 
+  // Destaca no menu a seção que está no meio da tela
+  useEffect(() => {
+    const sections = links
+      .map((link) => document.getElementById(link.href.slice(1)))
+      .filter((section): section is HTMLElement => section !== null);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const href = `#${entry.target.id}`;
+          // Ao sair do meio da tela sem outra seção entrar (voltando ao topo), nada fica destacado
+          setActiveSection((current) => (entry.isIntersecting ? href : current === href ? "" : current));
+        }
+      },
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- os links só mudam com os dados estáticos
+  }, []);
+
+  const linkClass = (href: string) =>
+    activeSection === href ? "text-accent" : "transition-colors hover:text-accent";
+
   return (
     <nav className="border-b border-line/10 pb-6">
       <div className="flex items-center justify-between gap-2 sm:gap-4">
@@ -70,7 +96,10 @@ function Navbar() {
               <a
                 href={link.href}
                 onClick={(event) => handleNavigation(event, link.href)}
-                className="transition-colors hover:text-accent"
+                aria-current={activeSection === link.href ? "location" : undefined}
+                className={`relative ${linkClass(link.href)} after:absolute after:-bottom-1.5 after:left-0 after:h-px after:w-full after:origin-left after:bg-accent after:transition-transform after:duration-300 ${
+                  activeSection === link.href ? "after:scale-x-100" : "after:scale-x-0"
+                }`}
               >
                 {t(link.label)}
               </a>
@@ -133,7 +162,8 @@ function Navbar() {
               <a
                 href={link.href}
                 onClick={(event) => handleNavigation(event, link.href)}
-                className="block transition-colors hover:text-accent"
+                aria-current={activeSection === link.href ? "location" : undefined}
+                className={`block ${linkClass(link.href)}`}
               >
                 {t(link.label)}
               </a>

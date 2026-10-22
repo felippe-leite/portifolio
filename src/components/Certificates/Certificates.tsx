@@ -17,7 +17,7 @@ function Certificates() {
         {certificates.map((certificate) => (
           <article
             key={`${certificate.name}-${certificate.institution}`}
-            className="flex flex-col justify-between gap-5 rounded-lg border border-line/10 bg-card p-6 transition-colors hover:border-accent/30"
+            className="spotlight flex flex-col justify-between gap-5 rounded-lg border border-line/10 bg-card p-6 transition-colors hover:border-accent/30"
           >
             <div>
               <h3 className="text-xl font-semibold">

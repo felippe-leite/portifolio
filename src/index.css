@@ -45,8 +45,8 @@
 
 :root {
   color-scheme: dark;
-  --page: #080808;
-  --panel: #0d0d0d;
+  --page: #04060c;
+  --panel: #080b14;
   --foreground: #fff;
   --secondary: #d1d5db;
   --muted: #9ca3af;
@@ -87,6 +87,84 @@
      azuis e as alaranjadas, alaranjadas, só que escuras sobre o fundo claro.
      O reforço de brilho para esse caso fica em AstronomyBackground.tsx. */
   filter: invert(1) hue-rotate(180deg);
+}
+
+/* Espaço profundo: o fundo deixa de ser preto chapado e ganha nuvens de gás
+   bem discretas, nas cores das nebulosas (hidrogênio e oxigênio ionizados).
+   Só no tema escuro: o filtro do tema claro inverteria as nuvens. */
+.astronomy-background::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  background:
+    radial-gradient(ellipse 55% 45% at 12% 18%, rgb(56 189 248 / 0.07), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 88% 30%, rgb(129 140 248 / 0.07), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 70% 95%, rgb(217 70 239 / 0.045), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 50%, rgb(15 23 42 / 0.6), transparent 80%);
+  translate: var(--nebula-x, 0) var(--nebula-y, 0);
+}
+
+:root[data-theme="light"] .astronomy-background::before {
+  display: none;
+}
+
+/* ================================
+   Interatividade
+================================ */
+
+/* Barra de progresso da leitura; a escala vem de ScrollProgress.tsx */
+.scroll-progress {
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(to right, var(--accent), #818cf8);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+/* Seções surgem ao entrar na tela (Reveal.tsx) */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s ease-out,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Brilho que segue o cursor nos cards; a posição vem de useSpotlight.ts */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(
+    360px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    color-mix(in srgb, var(--accent) 11%, transparent),
+    transparent 65%
+  );
+}
+
+.spotlight:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transform: none;
+    transition: opacity 0.3s;
+  }
 }
 
 @keyframes fadeIn {

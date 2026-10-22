@@ -7,6 +7,8 @@ export const english: Record<string, string> = {
   "Tecnologias": "Technologies",
   "Explorando": "Exploring",
   "Contato": "Contact",
+  "Cruzeiro do Sul": "Southern Cross",
+  "Escorpião": "Scorpius",
   "// Sobre mim": "// About me",
   "Desenvolvedor focado em Backend": "Backend-focused developer",
   "// Olá, eu sou": "// Hi, I am",

@@ -105,6 +105,7 @@ function Technologies() {
                   <div
                     key={technology.name}
                     className="
+                      spotlight
                       group
                       flex items-center gap-3
                       rounded-lg

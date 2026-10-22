@@ -13,6 +13,9 @@ import AstronomyBackground from "./components/AstronomyBackground/AstronomyBackg
 import { useCallback, useEffect, useRef, useState } from "react";
 import BlackHoleIntro from "./components/BlackHoleIntro/BlackHoleIntro";
 import { rememberIntro, shouldShowIntro } from "./components/BlackHoleIntro/introSession";
+import Reveal from "./components/Reveal/Reveal";
+import ScrollProgress from "./components/ScrollProgress/ScrollProgress";
+import { useSpotlight } from "./hooks/useSpotlight";
 
 function App() {
   const [showIntro, setShowIntro] = useState(shouldShowIntro);
@@ -22,6 +25,7 @@ function App() {
     rememberIntro();
     setShowIntro(false);
   }, []);
+  useSpotlight();
 
   // The skip button disappears with the intro, so hand focus to the page content.
   useEffect(() => {
@@ -34,10 +38,12 @@ function App() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-page p-4 text-foreground md:p-8">
       {showIntro && <BlackHoleIntro onComplete={finishIntro} />}
+      {!showIntro && <ScrollProgress />}
       <AstronomyBackground />
 
       <main ref={mainRef} tabIndex={-1} className="relative z-10 outline-none" inert={showIntro}>
         <div
+          data-sky-cover
           className="
             mx-auto
             max-w-6xl
@@ -45,7 +51,7 @@ function App() {
             rounded-lg
             border
             border-line/20
-            bg-panel/85
+            bg-panel/80
             px-4
             py-8
             md:px-8
@@ -61,21 +67,37 @@ function App() {
             resume="/curriculo.pdf"
           />
 
-          <About />
+          <Reveal>
+            <About />
+          </Reveal>
 
-          <Experience />
+          <Reveal>
+            <Experience />
+          </Reveal>
 
-          <Projects />
+          <Reveal>
+            <Projects />
+          </Reveal>
 
-          <Education />
+          <Reveal>
+            <Education />
+          </Reveal>
 
-          <Certificates />
+          <Reveal>
+            <Certificates />
+          </Reveal>
 
-          <Technologies />
+          <Reveal>
+            <Technologies />
+          </Reveal>
 
-          <Exploring />
+          <Reveal>
+            <Exploring />
+          </Reveal>
 
-          <Contact />
+          <Reveal>
+            <Contact />
+          </Reveal>
 
           <Footer />
         </div>

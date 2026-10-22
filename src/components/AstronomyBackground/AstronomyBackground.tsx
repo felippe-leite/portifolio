@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useLanguage } from "../../i18n/useLanguage";
 
 /*
   Céu real do hemisfério sul (Cruzeiro do Sul → Escorpião), a partir do Yale
@@ -12,6 +13,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
   - Movimento: a rotação da Terra, acelerada. A cada quadro a ascensão reta de
     tudo é deslocada e o céu é reprojetado, então as estrelas giram em torno
     do polo sul celeste, nascem a leste e se põem a oeste, como no céu real.
+  - Interação: o céu acompanha o cursor em parallax (estrelas brilhantes, mais
+    "próximas", andam mais que a Via Láctea), as constelações acendem com o
+    nome ao passar o mouse e um clique fora do card lança uma estrela cadente.
 */
 
 interface SkyData {
@@ -21,6 +25,12 @@ interface SkyData {
 }
 
 type Point = { x: number; y: number };
+
+interface SkyView {
+  parallax: Point; // deslocamento, em px, da camada mais próxima
+  pointer: Point | null; // cursor sobre o céu; null quando está sobre o card
+  labels: Record<string, string>;
+}
 
 const FIELD_OF_VIEW = 100; // graus visíveis na maior dimensão da tela (telas em pé)
 
@@ -32,6 +42,13 @@ const FRAME_INTERVAL = 1000 / 30; // o céu anda devagar; 30 fps bastam
 const TWINKLE_MAGNITUDE = 1; // estrelas mais brilhantes que isso cintilam
 const MILKY_WAY_RESOLUTION = 0.25; // a Via Láctea é difusa: desenhada em 1/4 da resolução
 const MILKY_WAY_BOOST = 8;
+
+const PARALLAX_MAX = 18; // px que as estrelas mais brilhantes andam com o cursor nas bordas
+const PARALLAX_EASING = 0.06; // fração do caminho até o alvo percorrida a cada quadro
+const NEAR_STAR_MAGNITUDE = 4; // mais brilhantes que isso ficam na camada da frente
+const FAR_STAR_DEPTH = 0.55;
+const MILKY_WAY_DEPTH = 0.3;
+const CONSTELLATION_HOVER_DISTANCE = 40; // px do cursor até uma linha para acender
 
 // No tema claro o céu é invertido pelo CSS; estrela escura em fundo claro
 // pede mais opacidade e um pouco mais de tamanho para ter o mesmo destaque
@@ -58,6 +75,14 @@ const GREAT_RIFT_PATH = [
 const GREAT_RIFT = { radius: 3, strength: 0.5 };
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+function distanceToSegment(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
 
 /*
   O enquadramento inicial é ancorado em duas constelações: Escorpião na margem
@@ -192,6 +217,7 @@ function createSkyRenderer(canvas: HTMLCanvasElement, sky: SkyData) {
     alpha: starAlpha(mag),
     color: starColor(bv),
     twinkle: mag < TWINKLE_MAGNITUDE,
+    depth: mag < NEAR_STAR_MAGNITUDE ? 1 : FAR_STAR_DEPTH,
     phase: index * 1.7, // fases diferentes para não piscarem juntas
   }));
 
@@ -223,7 +249,12 @@ function createSkyRenderer(canvas: HTMLCanvasElement, sky: SkyData) {
     }
   }
 
-  return (shift: number, time: number) => {
+  // Brilho de cada constelação (0–1), suavizado entre quadros
+  const constellationGlow: Record<string, number> = {};
+
+  return (shift: number, time: number, view: SkyView) => {
+    const { parallax } = view;
+
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
@@ -268,29 +299,60 @@ function createSkyRenderer(canvas: HTMLCanvasElement, sky: SkyData) {
     const radiusBoost = light ? LIGHT_THEME_STAR_RADIUS : 1;
 
     ctx.globalAlpha = 1 / MILKY_WAY_BOOST;
-    ctx.drawImage(milkyWay, 0, 0, width, height);
+    ctx.drawImage(milkyWay, parallax.x * MILKY_WAY_DEPTH, parallax.y * MILKY_WAY_DEPTH, width, height);
     ctx.globalAlpha = 1;
 
-    // Linhas das constelações
-    ctx.strokeStyle = "rgba(165, 243, 252, 0.12)";
-    ctx.lineWidth = 0.75;
-    for (const segments of Object.values(sky.constellations)) {
+    // Linhas das constelações: acendem e mostram o nome com o cursor por perto
+    for (const [name, segments] of Object.entries(sky.constellations)) {
+      const lines: [Point, Point][] = [];
+      let closest = Infinity;
+
       for (const [[ra1, dec1], [ra2, dec2]] of segments) {
         const from = project(ra1 - shift, dec1);
         const to = project(ra2 - shift, dec2);
         if (!from || !to) continue;
 
-        ctx.beginPath();
+        const line: [Point, Point] = [
+          { x: from.x + parallax.x, y: from.y + parallax.y },
+          { x: to.x + parallax.x, y: to.y + parallax.y },
+        ];
+        lines.push(line);
+        if (view.pointer) closest = Math.min(closest, distanceToSegment(view.pointer, ...line));
+      }
+
+      const target = closest < CONSTELLATION_HOVER_DISTANCE ? 1 : 0;
+      const glow = (constellationGlow[name] ?? 0) + (target - (constellationGlow[name] ?? 0)) * 0.15;
+      constellationGlow[name] = glow;
+
+      ctx.strokeStyle = `rgba(165, 243, 252, ${0.12 + 0.5 * glow})`;
+      ctx.lineWidth = 0.75 + 0.6 * glow;
+      ctx.beginPath();
+      for (const [from, to] of lines) {
         ctx.moveTo(from.x, from.y);
         ctx.lineTo(to.x, to.y);
-        ctx.stroke();
+      }
+      ctx.stroke();
+
+      const label = view.labels[name];
+      if (glow > 0.02 && label && lines.length > 0) {
+        const points = lines.flat();
+        const left = Math.min(...points.map((point) => point.x));
+        const right = Math.max(...points.map((point) => point.x));
+        const top = Math.min(...points.map((point) => point.y));
+
+        ctx.font = '500 13px "Space Grotesk", ui-sans-serif, sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(165, 243, 252, ${0.9 * glow})`;
+        ctx.fillText(label, (left + right) / 2, top - 16 + 4 * (1 - glow));
       }
     }
 
     // Estrelas
     for (const star of stars) {
-      const point = project(star.ra - shift, star.dec);
-      if (!point || !isVisible(point, 10)) continue;
+      const projected = project(star.ra - shift, star.dec);
+      if (!projected) continue;
+      const point = { x: projected.x + parallax.x * star.depth, y: projected.y + parallax.y * star.depth };
+      if (!isVisible(point, 10)) continue;
 
       let radius = star.radius * radiusBoost;
       let alpha = Math.min(1, star.alpha * alphaBoost);
@@ -321,6 +383,8 @@ function createSkyRenderer(canvas: HTMLCanvasElement, sky: SkyData) {
 const METEOR_LENGTH = 140;
 const METEOR_TRAVEL = 240;
 
+type Meteor = { id: number; style: CSSProperties };
+
 /*
   A estrela cadente nasce sempre numa das margens laterais, onde o céu aparece
   sem o card na frente, e cai inclinada para caber mesmo em margens estreitas.
@@ -343,31 +407,74 @@ function randomMeteor(): CSSProperties | null {
   };
 }
 
-function ShootingStar() {
-  const [meteor, setMeteor] = useState<{ id: number; style: CSSProperties } | null>(null);
+// Meteoro com a cabeça saindo exatamente do ponto clicado
+function meteorFrom(x: number, y: number): CSSProperties {
+  const angle = 25 + Math.random() * 40;
+  const goingRight = Math.random() < 0.5;
+  const directionX = Math.cos(toRad(angle)) * (goingRight ? 1 : -1);
+  const directionY = Math.sin(toRad(angle));
+
+  return {
+    left: x - directionX * METEOR_LENGTH,
+    top: y - directionY * METEOR_LENGTH,
+    rotate: `${goingRight ? angle : 180 - angle}deg`,
+  };
+}
+
+// Clicar em algo do site (card, links, a abertura) não lança meteoro
+const NOT_SKY = "[data-sky-cover], [role='dialog'], a, button, input, textarea, select, label";
+
+function ShootingStars() {
+  const [meteors, setMeteors] = useState<Meteor[]>([]);
+  const nextId = useRef(0);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const launch = (style: CSSProperties) =>
+      setMeteors((current) => [...current.slice(-5), { id: nextId.current++, style }]);
 
     let timeout: number;
     const schedule = (delay: number) => {
       timeout = window.setTimeout(() => {
         const style = randomMeteor();
-        if (style) setMeteor({ id: Date.now(), style });
+        if (style) launch(style);
         schedule(12000 + Math.random() * 13000);
       }, delay);
     };
 
+    const onClick = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest?.(NOT_SKY)) return;
+      launch(meteorFrom(event.clientX, event.clientY));
+    };
+
     schedule(4000);
-    return () => window.clearTimeout(timeout);
+    window.addEventListener("click", onClick);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("click", onClick);
+    };
   }, []);
 
-  if (!meteor) return null;
-  return <span key={meteor.id} className="shooting-star" style={meteor.style} />;
+  return meteors.map((meteor) => (
+    <span
+      key={meteor.id}
+      className="shooting-star"
+      style={meteor.style}
+      onAnimationEnd={() => setMeteors((current) => current.filter(({ id }) => id !== meteor.id))}
+    />
+  ));
 }
 
 function AstronomyBackground() {
+  const { t } = useLanguage();
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const labelsRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    labelsRef.current = { crux: t("Cruzeiro do Sul"), scorpius: t("Escorpião") };
+  }, [t]);
 
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -379,10 +486,14 @@ function AstronomyBackground() {
     let start = 0;
     let lastFrame = 0;
 
+    // Alvo do parallax (-1 a 1 em cada eixo) e o valor suavizado que é desenhado
+    const parallaxTarget = { x: 0, y: 0 };
+    const view: SkyView = { parallax: { x: 0, y: 0 }, pointer: null, labels: labelsRef.current };
+
     const setup = () => {
       if (!sky || !canvasRef.current) return;
       renderFrame = createSkyRenderer(canvasRef.current, sky);
-      if (reduceMotion) renderFrame?.(0, 0);
+      if (reduceMotion) renderFrame?.(0, 0, view);
     };
 
     const loop = (now: number) => {
@@ -390,9 +501,35 @@ function AstronomyBackground() {
       if (now - lastFrame < FRAME_INTERVAL) return;
       lastFrame = now;
 
+      const { parallax } = view;
+      parallax.x += (parallaxTarget.x * -PARALLAX_MAX - parallax.x) * PARALLAX_EASING;
+      parallax.y += (parallaxTarget.y * -PARALLAX_MAX - parallax.y) * PARALLAX_EASING;
+      view.labels = labelsRef.current;
+      containerRef.current?.style.setProperty("--nebula-x", `${parallax.x * 0.5}px`);
+      containerRef.current?.style.setProperty("--nebula-y", `${parallax.y * 0.5}px`);
+
       const elapsed = (now - start) / 1000;
-      renderFrame?.(elapsed * SKY_SPEED, elapsed);
+      renderFrame?.(elapsed * SKY_SPEED, elapsed, view);
     };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      parallaxTarget.x = (event.clientX / window.innerWidth - 0.5) * 2;
+      parallaxTarget.y = (event.clientY / window.innerHeight - 0.5) * 2;
+      const overCard = (event.target as Element | null)?.closest?.("[data-sky-cover]");
+      view.pointer = overCard ? null : { x: event.clientX, y: event.clientY };
+    };
+
+    const onPointerLeave = () => {
+      parallaxTarget.x = 0;
+      parallaxTarget.y = 0;
+      view.pointer = null;
+    };
+
+    if (!reduceMotion) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    }
 
     // Carregado sob demanda para não pesar no bundle inicial
     import("../../data/sky.json").then((module) => {
@@ -414,7 +551,7 @@ function AstronomyBackground() {
 
     // Sem animação o céu só é desenhado uma vez: redesenha ao trocar o tema
     const themeObserver = new MutationObserver(() => {
-      if (reduceMotion) renderFrame?.(0, 0);
+      if (reduceMotion) renderFrame?.(0, 0, view);
     });
     themeObserver.observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
@@ -424,13 +561,19 @@ function AstronomyBackground() {
       cancelAnimationFrame(animationFrame);
       window.clearTimeout(resizeTimeout);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointerMove);
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
     };
   }, []);
 
   return (
-    <div className="astronomy-background pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+    <div
+      ref={containerRef}
+      className="astronomy-background pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      aria-hidden="true"
+    >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <ShootingStar />
+      <ShootingStars />
     </div>
   );
 }

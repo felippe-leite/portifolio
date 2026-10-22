@@ -21,6 +21,7 @@ function Exploring() {
           <div
             key={topic}
             className="
+              spotlight
               group
               rounded-lg
               border border-line/10
