@@ -14,15 +14,46 @@ function Navbar() {
 
   const [activeSection, setActiveSection] = useState("");
 
-  function toggleTheme() {
+  function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
     const nextTheme = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = nextTheme;
-    setTheme(nextTheme);
-    try {
-      localStorage.setItem("portfolio-theme", nextTheme);
-    } catch {
-      // The theme still works when browser storage is unavailable.
+
+    const updateTheme = () => {
+      document.documentElement.dataset.theme = nextTheme;
+      setTheme(nextTheme);
+      try {
+        localStorage.setItem("portfolio-theme", nextTheme);
+      } catch {
+        // The theme still works when browser storage is unavailable.
+      }
+    };
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const startViewTransition = (
+      document as Document & {
+        startViewTransition?: (updateCallback: () => void) => {
+          finished: Promise<void>;
+        };
+      }
+    ).startViewTransition;
+
+    if (reduceMotion || !startViewTransition) {
+      updateTheme();
+      return;
     }
+
+    const button = event.currentTarget.getBoundingClientRect();
+    const x = button.left + button.width / 2;
+    const y = button.top + button.height / 2;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+
+    document.documentElement.style.setProperty("--theme-x", `${x}px`);
+    document.documentElement.style.setProperty("--theme-y", `${y}px`);
+    document.documentElement.style.setProperty("--theme-radius", `${radius}px`);
+
+    startViewTransition.call(document, updateTheme);
   }
 
   function handleNavigation(event: MouseEvent<HTMLAnchorElement>, href: string) {
@@ -115,7 +146,11 @@ function Navbar() {
             title={t(theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro")}
             className="rounded-md border border-line/15 p-2 text-muted transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
           >
-            {theme === "dark" ? <FiSun aria-hidden="true" size={18} /> : <FiMoon aria-hidden="true" size={18} />}
+            {theme === "dark" ? (
+              <FiSun className="theme-toggle-icon" aria-hidden="true" size={18} />
+            ) : (
+              <FiMoon className="theme-toggle-icon" aria-hidden="true" size={18} />
+            )}
           </button>
           <div
             role="group"
